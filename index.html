@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Svivon">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="Spin the dreidel, wager your gelt, and survive all eight nights. A pixel-art Hanukkah roguelike.">
+<meta property="og:title" content="Svivon — A Dreidel Roguelike">
+<meta property="og:description" content="Spin the dreidel, wager your gelt, and survive all eight nights.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://rappjo.github.io/svivon/">
+<title>Svivon — A Dreidel Roguelike</title>
+<style>
+  :root{
+    --night:#0b0f2e; --ink:#1b1f4a; --gold:#f7c948; --gold2:#c8901e;
+    --blue:#3a6ff0; --sky:#8fb8ff; --cream:#f4f1de; --red:#e0483e; --green:#4fc06a;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--night);color:var(--cream);
+    font-family:"Courier New",ui-monospace,Menlo,monospace;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    -webkit-text-size-adjust:100%;text-size-adjust:100%}
+  /* #app scrolls (not the body) so tall panels (rules, draft cards) stay reachable on short screens
+     without iOS rubber-banding the whole page while you hold SPIN */
+  #app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+    overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+    padding:env(safe-area-inset-top) max(6px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px,env(safe-area-inset-left))}
+  #app>*{flex-shrink:0}
+  /* phone in landscape: canvas left, controls right */
+  @media (orientation:landscape) and (max-height:520px){
+    #app{flex-direction:row;align-items:flex-start;justify-content:center;gap:10px}
+    #panel{width:auto;flex:0 1 420px;min-width:0}
+    canvas{flex:0 0 auto}
+  }
+  /* Quick Look fallback: visible by default, removed as soon as scripts run.
+     (Messages/Files previews never run JavaScript, and they ignore <noscript> too.) */
+  #ql{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;padding:24px;text-align:center;background:var(--night);font-size:15px;line-height:1.5}
+  #ql h1{margin:0;font-size:40px;letter-spacing:6px;color:var(--gold);text-shadow:3px 3px 0 #000}
+  #ql .dr{font-size:64px;line-height:1}
+  #ql p{margin:0;max-width:340px;color:#d8d4ff}
+  #ql b{color:var(--gold)}
+  #ql a{display:inline-block;padding:14px 22px;background:var(--gold);color:#1a1200;font-weight:bold;
+    text-decoration:none;border:3px solid #000;letter-spacing:1px}
+  #ql a[href=""]{display:none}
+  canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges;
+    border:3px solid var(--gold2);box-shadow:0 0 0 3px #000,0 0 24px #f7c94833;margin-top:6px}
+  #panel{width:100%;max-width:560px;display:flex;flex-direction:column;gap:6px;padding:6px 0}
+  #charms{display:flex;flex-wrap:wrap;gap:4px;min-height:22px;justify-content:center}
+  .chip{font:bold 11px/1 inherit;font-family:inherit;padding:4px 6px;border:2px solid #000;
+    color:#000;cursor:pointer;box-shadow:inset -2px -2px 0 #0004,inset 2px 2px 0 #fff6}
+  #info{min-height:16px;font-size:12px;text-align:center;color:var(--sky)}
+  #controls{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:stretch}
+  button{font-family:inherit;font-weight:bold;font-size:15px;letter-spacing:1px;text-transform:uppercase;
+    color:#1a1200;background:var(--gold);border:3px solid #000;padding:10px 14px;cursor:pointer;
+    box-shadow:inset -3px -3px 0 var(--gold2),inset 3px 3px 0 #fff3b0;touch-action:manipulation}
+  button:active,button.held{transform:translateY(2px);box-shadow:inset 3px 3px 0 var(--gold2)}
+  button:disabled{opacity:.45;cursor:default}
+  button.alt{background:var(--sky);box-shadow:inset -3px -3px 0 #4a6fb0,inset 3px 3px 0 #dfeaff}
+  button.sm{padding:8px 10px;min-width:46px}
+  #spin{flex:1 1 100%;font-size:22px;padding:18px;touch-action:none}
+  .wager{display:flex;align-items:center;gap:6px;justify-content:center;flex:1 1 100%}
+  .wager .val{min-width:88px;text-align:center;font-size:20px;color:var(--gold)}
+  .card{flex:1 1 30%;min-width:150px;text-align:left;text-transform:none;letter-spacing:0;font-size:13px;line-height:1.3}
+  .card b{display:block;font-size:14px;margin-bottom:4px;text-transform:uppercase}
+  .txt{font-size:12px;line-height:1.45;text-align:left;padding:0 6px;color:#d8d4ff;max-width:560px}
+  .txt b{color:var(--gold)}
+  table{border-collapse:collapse;font-size:12px;margin:0 auto}
+  td,th{padding:2px 8px;border-bottom:1px dashed #ffffff22;text-align:right}
+  #top{display:flex;align-items:flex-start;gap:6px}
+  #top #charms{flex:1}
+  #mute{font-size:12px;padding:4px 7px;min-width:0}
+</style>
+</head>
+<body>
+<div id="ql">
+  <div class="dr">🕎</div>
+  <h1>SVIVON</h1>
+  <p>A dreidel roguelike of the Festival of Lights.</p>
+  <p>This is a file preview, and iPhone previews (Messages, Mail, Files) can't run games.
+     <b>Play it from its web link instead.</b></p>
+  <!-- After hosting, put the public URL in href so the preview shows a Play button -->
+  <a id="qlplay" href="https://rappjo.github.io/svivon/">▶ PLAY IN SAFARI</a>
+</div>
+<script>document.getElementById('ql').remove();</script>
+<div id="app">
+  <canvas id="c"></canvas>
+  <div id="panel">
+    <div id="top"><div id="charms"></div><button id="mute" class="alt sm" title="Toggle sound">SND</button></div>
+    <div id="info"></div>
+    <div id="controls"></div>
+  </div>
+</div>
+<script>
+"use strict";
+// ================= PART 2: CORE DATA & UTILS =================
+const W = 240, H = 180;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false;
+
+const rnd = Math.random;
+const rr = (a, b) => a + rnd() * (b - a);
+const ri = (a, b) => Math.floor(rr(a, b + 1));
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const t = amt < 0 ? 0 : 255, p = Math.abs(amt);
+  r = Math.round(r + (t - r) * p); g = Math.round(g + (t - g) * p); b = Math.round(b + (t - b) * p);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+
+// ---------- 3x5 pixel font (rows concatenated, '1' = pixel) ----------
+const FONT = {
+  A:"010101111101101",B:"110101110101110",C:"011100100100011",D:"110101101101110",
+  E:"111100110100111",F:"111100110100100",G:"011100101101011",H:"101101111101101",
+  I:"111010010010111",J:"001001001101010",K:"101101110101101",L:"100100100100111",
+  M:"101111111101101",N:"110101101101101",O:"010101101101010",P:"110101110100100",
+  Q:"010101101110011",R:"110101110101101",S:"011100010001110",T:"111010010010010",
+  U:"101101101101111",V:"101101101101010",W:"101101111111101",X:"101101010101101",
+  Y:"101101010010010",Z:"111001010100111",
+  0:"111101101101111",1:"010110010010111",2:"110001010100111",3:"110001010001110",
+  4:"101101111001001",5:"111100110001110",6:"011100111101111",7:"111001010010010",
+  8:"111101111101111",9:"111101111001110",
+  ".":"000000000000010",",":"000000000010100","!":"010010010000010","?":"110001010000010",
+  ":":"000010000010000","-":"000000111000000","+":"000010111010000","/":"001001010100100",
+  "%":"101001010100101","(":"010100100100010",")":"010001001001010","'":"010010000000000",
+  "°":"010101010000000","*":"000101010101000","=":"000111000111000",">":"100010001010100",
+  "<":"001010100010001"
+};
+// draw a flat bitmap string of given width
+function bits(g, str, w, x, y, col, sc = 1) {
+  g.fillStyle = col;
+  for (let p = 0; p < str.length; p++)
+    if (str[p] === '1' || str[p] === '#') g.fillRect(x + (p % w) * sc, y + Math.floor(p / w) * sc, sc, sc);
+}
+function textW(s, sc = 1) { return String(s).length * 4 * sc - sc; }
+function drawText(s, x, y, col, sc = 1, align, g = ctx) {
+  s = String(s).toUpperCase();
+  if (align === 'c') x = Math.round(x - textW(s, sc) / 2);
+  else if (align === 'r') x = Math.round(x - textW(s, sc));
+  for (let i = 0; i < s.length; i++) { const f = FONT[s[i]]; if (f) bits(g, f, 3, x, y, col, sc); x += 4 * sc; }
+}
+function drawTextSh(s, x, y, col, sc = 1, align) {
+  drawText(s, x + sc, y + sc, '#000', sc, align); drawText(s, x, y, col, sc, align);
+}
+
+// ---------- Hebrew letters (5x7) ----------
+const HEB = {
+  NUN:    [".###.","...#.","...#.","...#.","...#.","...#.",".###."].join(''),
+  GIMMEL: [".##..","..#..","..#..","..#..","..##.",".#.#.","#..#."].join(''),
+  HAY:    ["#####","....#","....#","#...#","#...#","#...#","#...#"].join(''),
+  SHIN:   ["#.#.#","#.#.#","#.#.#","#.#.#","#.#.#","##.##",".###."].join('')
+};
+
+// faces in order around the dreidel
+const FACES = [
+  { k:'NUN',    col:'#8fb8ff', word:'NES',    txt:'NISHT - NOTHING. WAGER RETURNED.' },
+  { k:'GIMMEL', col:'#f7c948', word:'GADOL',  txt:'GANTZ - TAKE THE WHOLE POT!' },
+  { k:'HAY',    col:'#4fc06a', word:'HAYAH',  txt:'HALB - TAKE HALF THE POT.' },
+  { k:'SHIN',   col:'#e0483e', word:'SHAM',   txt:'SHTEL - LOSE WAGER AND PUT MORE IN.' }
+];
+const FACE_RANK = [1, 3, 2, 0]; // N, G, H, S (higher is better)
+
+// ---------- Storage (Safari can throw on any localStorage access: blocked cookies, some in-app browsers) ----------
+const store = (() => {
+  const mem = {};
+  let ls = null; try { ls = window.localStorage; ls.setItem('svivon_probe', '1'); ls.removeItem('svivon_probe'); } catch (e) { ls = null; }
+  return {
+    get: k => { try { if (ls) return ls.getItem(k); } catch (e) {} return k in mem ? mem[k] : null; },
+    set: (k, v) => { mem[k] = String(v); try { if (ls) ls.setItem(k, String(v)); } catch (e) {} }
+  };
+})();
+
+// ---------- Audio ----------
+const AU = { ctx: null, muted: store.get('svivon_mute') === '1', hum: null };
+function ac() {
+  if (!AU.ctx) { try { AU.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (AU.ctx.state !== 'running') { try { const p = AU.ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  return AU.ctx;
+}
+// iOS only lets audio start inside a user gesture; unlock on the first touch with a silent buffer
+function unlockAudio() {
+  const a = ac(); if (!a) return;
+  try { const b = a.createBuffer(1, 1, 22050), s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0); } catch (e) {}
+  if (a.state === 'running') ['touchend', 'pointerup', 'keydown'].forEach(t => removeEventListener(t, unlockAudio, true));
+}
+['touchend', 'pointerup', 'keydown'].forEach(t => addEventListener(t, unlockAudio, true));
+// coming back from the app switcher / lock screen leaves the context 'interrupted' on iOS
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (S && S.meter && S.meter.held) endHold(); } else if (AU.ctx) ac(); });
+function tone(f, d = 0.1, type = 'square', vol = 0.06, delay = 0, slide = 0) {
+  if (AU.muted) return; const a = ac(); if (!a) return;
+  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + d);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+}
+const NOTE = n => 440 * Math.pow(2, (n - 69) / 12);
+function melody(ns, step = 0.14, type = 'square', vol = 0.05) { ns.forEach((n, i) => n && tone(NOTE(n), step * 0.9, type, vol, i * step)); }
+const SFX = {
+  coin:  () => { tone(1568, 0.06, 'square', 0.035); tone(2093, 0.09, 'square', 0.03, 0.05); },
+  click: () => tone(880, 0.03, 'square', 0.03),
+  tick:  () => tone(380 + rnd() * 80, 0.025, 'triangle', 0.06),
+  thunk: () => tone(150, 0.18, 'triangle', 0.14, 0, -90),
+  win:   () => melody([67,72,72,74,74,76,72,0,76,79,79,77,76,74], 0.11),   // "I Have a Little Dreidel"
+  hay:   () => melody([67,72,74,76], 0.1),
+  nun:   () => melody([67,0,67], 0.1, 'triangle', 0.05),
+  lose:  () => melody([64,63,62,58], 0.16, 'triangle', 0.07),
+  draft: () => melody([72,76,79,84], 0.08),
+  over:  () => melody([72,67,64,60,0,55], 0.22, 'triangle', 0.07)
+};
+function humStart() {
+  humStop(); if (AU.muted) return; const a = ac(); if (!a) return;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = 'square'; o.frequency.value = 160; g.gain.value = 0.02;
+  o.connect(g).connect(a.destination); o.start(); AU.hum = { o, g };
+}
+function humSet(v) { if (AU.hum) AU.hum.o.frequency.setTargetAtTime(160 + 640 * v, AU.ctx.currentTime, 0.01); }
+function humStop() { if (AU.hum) { try { AU.hum.o.stop(); } catch (e) {} AU.hum = null; } }
+
+// ---------- Special gelt (charms) ----------
+// r: rarity 1 common, 2 uncommon, 3 rare
+const CHARMS = {
+  oil:      { n:'Jug of Oil',    c:'#f0a030', g:'O', r:1, d:'Spin time +20% each (stacks to 5). The oil that lasted eight days.' },
+  steady:   { n:'Steady Hand',   c:'#7fc8ff', g:'=', r:1, d:'Max wobble -15% each (stacks to 5).' },
+  sharp:    { n:'Sharp Edges',   c:'#d0d8e8', g:'>', r:1, d:'Straddle (edge) zones -25% each (stacks to 5).' },
+  whirl:    { n:'Whirlwind',     c:'#40d0c0', g:'*', r:1, d:'Spin speed +20% each (stacks to 5). Spins of 1100+ RPM pay +1 gelt each (max 3).' },
+  sweet:    { n:'Sweet Spot',    c:'#6ad46a', g:'+', r:1, d:'STEADY force zone on the meter +35% wider each (stacks to 5).' },
+  patience: { n:'Patience',      c:'#b89cff', g:'P', r:1, d:'Spin meter moves 15% slower each (stacks to 5).' },
+  shield:   { n:'Shin Shield',   c:'#e0483e', g:'S', max:1, r:1, d:'Consumed: your next SHIN counts as NUN. Hold 1.' },
+  nes:      { n:'Nes Gadol',     c:'#3a6ff0', g:'N', r:1, d:'Landing NUN pays +2 gelt each (max 3).' },
+  gimmelw:  { n:'Loaded Gimmel', c:'#ff7a5c', g:'G', max:3, r:2, d:'GIMMEL face +5 degrees wider each (hold up to 3).' },
+  hayw:     { n:'Golden Hay',    c:'#ffe066', g:'H', r:2, d:'HAY takes +10% more of the pot each (up to 90%).' },
+  candle:   { n:'Candle Coin',   c:'#ff9a3c', g:'C', r:2, d:'+2 gelt each at the end of every night (max 3).' },
+  eight:    { n:'Eight Days',    c:'#f7e08a', g:'8', r:2, d:'+1 gelt each per full second spun past 5s (max 3).' },
+  rider:    { n:'Wobble Rider',  c:'#a0e060', g:'W', r:2, d:'Max wobble of 22 degrees or more pays +1 gelt each (max 3).' },
+  lucky:    { n:'Lucky Pouch',   c:'#c0a060', g:'%', r:2, d:'Pots are 60% more likely to hold special gelt (stacks to 5).' },
+  shamash:  { n:'Shamash',       c:'#ffffff', g:'!', max:1, r:3, d:'Once per night: a SHIN or unlucky STRADDLE is re-spun. Hold 1.' },
+  miracle:  { n:'Miracle Oil',   c:'#ff6ad5', g:'M', max:1, r:3, d:'STRADDLE landings take the better neighboring face. Hold 1.' }
+};
+const RARITY_W = { 1: 6, 2: 3, 3: 1 };
+function randCharm(exclude = []) {
+  const ids = Object.keys(CHARMS).filter(i => !exclude.includes(i) && !(typeof S !== 'undefined' && S && CHARMS[i].max && (S.charms[i] || 0) >= CHARMS[i].max));
+  let tot = 0; ids.forEach(i => tot += RARITY_W[CHARMS[i].r]);
+  let x = rnd() * tot;
+  for (const i of ids) { x -= RARITY_W[CHARMS[i].r]; if (x < 0) return i; }
+  return ids[0];
+}
+
+// ---------- Coin sprites ----------
+const GOLD = '#f7c948';
+const coinCache = {};
+function coinSprite(col, glyph) {
+  const k = col + (glyph || '');
+  if (coinCache[k]) return coinCache[k];
+  const c = document.createElement('canvas'); c.width = c.height = 9;
+  const g = c.getContext('2d'), dark = shade(col, -0.45), lite = shade(col, 0.45);
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+    const dx = x - 4, dy = y - 4, d = dx * dx + dy * dy;
+    if (d <= 18) { g.fillStyle = d >= 11 ? dark : (dx + dy < -3 ? lite : col); g.fillRect(x, y, 1, 1); }
+  }
+  if (glyph && FONT[glyph]) bits(g, FONT[glyph], 3, 3, 2, dark);
+  else { g.fillStyle = dark; g.fillRect(4, 2, 1, 5); g.fillRect(2, 4, 5, 1); } // plain gelt: cross-star mark
+  return (coinCache[k] = c);
+}
+function charmCoin(id) { return coinSprite(CHARMS[id].c, CHARMS[id].g); }
+
+// ---------- Spin meter zones ----------
+const ZONES = [
+  { k:'FEATHER', col:'#7fa8d8', p:[0.10, 0.30], w:[0.85, 0.70] },
+  { k:'GENTLE',  col:'#8fd0a0', p:[0.30, 0.55], w:[0.55, 0.40] },
+  { k:'STEADY',  col:'#f7c948', p:[0.55, 0.80], w:[0.22, 0.14] },
+  { k:'STRONG',  col:'#ff9a3c', p:[0.80, 1.00], w:[0.35, 0.55] },
+  { k:'WILD',    col:'#e0483e', p:[1.00, 1.20], w:[0.75, 0.95] }
+];
+// ================= PART 3: RENDERING =================
+// ---------- static background (built once) ----------
+const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+const STARS = [], HOUSES = [];
+(function buildBG() {
+  const g = bg.getContext('2d');
+  // wall
+  g.fillStyle = '#1d1840'; g.fillRect(0, 0, W, 104);
+  g.fillStyle = '#231c4c'; for (let x = 0; x < W; x += 8) g.fillRect(x, 0, 3, 100);
+  g.fillStyle = '#2c2460'; for (let x = 4; x < W; x += 16) for (let y = 6; y < 100; y += 16) g.fillRect(x, y, 1, 1);
+  // window sky
+  const sky = ['#05071c','#080b26','#0b1030','#0f163c','#131c4a','#18235a'];
+  for (let i = 0; i < sky.length; i++) { g.fillStyle = sky[i]; g.fillRect(56, 18 + i * 12, 128, 12); }
+  for (let i = 0; i < 46; i++) STARS.push({ x: ri(57, 182), y: ri(19, 60), p: rnd() * 6.28, b: rnd() < 0.2 });
+  // crescent moon
+  g.fillStyle = '#fff6c8'; for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++)
+    if (x * x + y * y <= 36 && (x - 3) * (x - 3) + (y + 1) * (y + 1) > 25) g.fillRect(166 + x, 30 + y, 1, 1);
+  // town silhouette
+  let x = 56;
+  while (x < 184) {
+    const w = ri(14, 24), h = ri(10, 20), top = 82 - h;
+    g.fillStyle = '#0a0c28'; g.fillRect(x, top, w, h);
+    for (let k = 0; k < Math.ceil(w / 2); k++) g.fillRect(x + k, top - k / 1.2, w - 2 * k, 1 + k / 1.2); // roof
+    g.fillStyle = '#cfe0ff'; for (let k = 0; k < Math.ceil(w / 2); k++) g.fillRect(x + k, Math.round(top - k / 1.2) - 1, 1, 1), g.fillRect(x + w - 1 - k, Math.round(top - k / 1.2) - 1, 1, 1);
+    const wx = x + Math.floor(w / 2) - 3, wy = top + 4;
+    g.fillStyle = '#ffcc55'; g.fillRect(wx, wy, 6, 5);
+    HOUSES.push({ x: wx, y: wy, n: ri(1, 8) });
+    x += w + ri(1, 4);
+  }
+  g.fillStyle = '#cfe0ff'; g.fillRect(56, 82, 128, 4);
+  g.fillStyle = '#a9bfe8'; for (let i = 56; i < 184; i += 5) g.fillRect(i, 83 + (i % 3), 2, 1);
+  // window frame + mullions
+  g.fillStyle = '#6b4a2a'; g.fillRect(52, 14, 136, 4); g.fillRect(52, 86, 136, 2); g.fillRect(52, 14, 4, 74); g.fillRect(184, 14, 4, 74);
+  g.fillStyle = '#8a6238'; g.fillRect(52, 14, 136, 1); g.fillRect(52, 14, 1, 74);
+  g.fillStyle = '#5a3c22'; g.fillRect(119, 18, 2, 68); g.fillRect(56, 51, 128, 2);
+  // sill
+  g.fillStyle = '#8a6238'; g.fillRect(46, 88, 148, 4); g.fillStyle = '#5a3c22'; g.fillRect(48, 92, 144, 3);
+  // table
+  g.fillStyle = '#3a2416'; g.fillRect(0, 100, W, 4);
+  g.fillStyle = '#1e3880'; g.fillRect(0, 104, W, 76);
+  for (let y = 104; y < 180; y += 2) { g.fillStyle = y % 8 < 4 ? '#213d88' : '#1b347a'; g.fillRect(0, y, W, 1); }
+  g.fillStyle = '#e8eefc'; g.fillRect(0, 106, W, 2); g.fillRect(0, 111, W, 1);
+  // tiny stars of david pattern on cloth
+  const sod = "00100011111101101111110001000"; // 7 wide approx shape
+  g.globalAlpha = 0.18;
+  for (let yy = 120; yy < 176; yy += 18) for (let xx = (yy / 18 % 2) * 14 + 4; xx < W; xx += 28) bits(g, "0010001111101010111110010", 5, xx, yy, '#e8eefc');
+  g.globalAlpha = 1;
+})();
+
+// ---------- menorah ----------
+const SLOTS = [80, 90, 100, 110, 130, 140, 150, 160];
+function drawMenorah(lit, time) {
+  const G = '#f7c948', D = '#c8901e', cx = 120;
+  ctx.fillStyle = D; ctx.fillRect(cx - 10, 86, 20, 2); ctx.fillStyle = G; ctx.fillRect(cx - 7, 83, 14, 3); ctx.fillRect(cx - 1, 50, 3, 34);
+  for (let d = 10; d <= 40; d += 10) {
+    for (let a = 0; a <= 180; a += 3) {
+      const t = a * Math.PI / 180, x = Math.round(cx + d * Math.cos(t)), y = Math.round(60 + d * 0.42 * Math.sin(t));
+      ctx.fillStyle = G; ctx.fillRect(x, y, 2, 1); ctx.fillStyle = D; ctx.fillRect(x, y + 1, 2, 1);
+    }
+  }
+  const holders = SLOTS.map((x, i) => ({ x, y: 58, on: i >= 8 - lit })).concat([{ x: 120, y: 46, on: true, sh: true }]);
+  for (const h of holders) {
+    ctx.fillStyle = G; ctx.fillRect(h.x - 2, h.y, 5, 2);
+    if (h.sh) { ctx.fillStyle = G; ctx.fillRect(h.x - 1, h.y + 2, 3, 4); }
+    if (!h.on) continue;
+    const ch = 8;
+    ctx.fillStyle = h.sh ? '#ffffff' : (SLOTS.indexOf(h.x) % 2 ? '#8fb8ff' : '#f4f1de'); ctx.fillRect(h.x - 1, h.y - ch, 3, ch);
+    ctx.fillStyle = '#00000033'; ctx.fillRect(h.x + 1, h.y - ch, 1, ch);
+    const f = Math.sin(time * 9 + h.x) > 0.3 ? 1 : 0;
+    ctx.globalAlpha = 0.12; ctx.fillStyle = '#ffd060'; ctx.fillRect(h.x - 5, h.y - ch - 9, 11, 11); ctx.fillRect(h.x - 3, h.y - ch - 11, 7, 15); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ff9a3c'; ctx.fillRect(h.x - 1, h.y - ch - 3, 3, 3);
+    ctx.fillStyle = '#ffe066'; ctx.fillRect(h.x, h.y - ch - 5 - f, 1, 4 + f); ctx.fillRect(h.x - (f ? 0 : 1), h.y - ch - 3, 1, 2);
+  }
+}
+
+// ---------- dynamic background (stars, snow, house menorahs) ----------
+const SNOW = Array.from({ length: 34 }, () => ({ x: rr(56, 184), y: rr(18, 86), v: rr(4, 10), s: rnd() < 0.3 ? 2 : 1 }));
+function drawScene(time, dt, lit) {
+  ctx.drawImage(bg, 0, 0);
+  for (const s of STARS) { const tw = Math.sin(time * 2 + s.p); ctx.fillStyle = tw > 0.6 ? '#ffffff' : tw > -0.4 ? '#9fb4ff' : '#3a4a8a'; ctx.fillRect(s.x, s.y, 1, 1); if (s.b && tw > 0.8) { ctx.fillRect(s.x - 1, s.y, 3, 1); ctx.fillRect(s.x, s.y - 1, 1, 3); } }
+  for (const h of HOUSES) { for (let k = 0; k < Math.min(h.n, lit || 8); k++) { ctx.fillStyle = (Math.sin(time * 7 + k + h.x) > -0.7) ? '#ff7a2a' : '#ffd060'; ctx.fillRect(h.x + (k % 4) + (k > 3 ? 2 : 1), h.y + (k > 3 ? 3 : 1), 1, 1); } }
+  for (const f of SNOW) {
+    f.y += f.v * dt; f.x += Math.sin(time + f.v) * 3 * dt;
+    if (f.y > 86) { f.y = 18; f.x = rr(56, 184); }
+    if (f.x < 56) f.x = 183; if (f.x > 183) f.x = 56;
+    ctx.fillStyle = '#e8f0ff'; ctx.fillRect(Math.round(f.x), Math.round(f.y), f.s, f.s);
+  }
+  ctx.fillStyle = '#5a3c22'; ctx.fillRect(119, 18, 2, 34); // keep mullion over snow
+  drawMenorah(lit, time);
+}
+
+// ---------- dreidel ----------
+const DW = 40, DH = 48, PIV = 47;
+const dc = document.createElement('canvas'); dc.width = DW; dc.height = DH;
+const dg = dc.getContext('2d');
+const BODY = '#3a6ff0';
+function renderDreidel(phiDeg, blur) {
+  dg.clearRect(0, 0, DW, DH);
+  const s = 11, r = s * Math.SQRT2, D2R = Math.PI / 180, cx = 20;
+  const vis = [];
+  for (let i = 0; i < 4; i++) {
+    const psi = i * 90 - phiDeg, c = Math.cos(psi * D2R);
+    if (c > 0.01) vis.push({ i, psi, c, xl: r * Math.sin((psi - 45) * D2R), xr: r * Math.sin((psi + 45) * D2R) });
+  }
+  let minX = 99, maxX = -99;
+  for (const f of vis) { minX = Math.min(minX, f.xl); maxX = Math.max(maxX, f.xr); }
+  // stem + cap
+  dg.fillStyle = '#c8901e'; dg.fillRect(cx - 2, 0, 4, 9); dg.fillStyle = '#f7c948'; dg.fillRect(cx - 2, 0, 2, 9); dg.fillRect(cx - 3, 0, 6, 2);
+  dg.fillStyle = '#8fb8ff'; dg.fillRect(Math.round(cx + minX), 9, Math.round(maxX - minX), 2);
+  // faces (body + tip)
+  for (const f of vis) {
+    const col = shade(BODY, -0.55 + 0.6 * f.c);
+    dg.fillStyle = col;
+    const x0 = Math.round(cx + f.xl), x1 = Math.round(cx + f.xr);
+    if (x1 > x0) dg.fillRect(x0, 11, x1 - x0, 22);
+    for (let k = 0; k < 14; k++) {
+      const m = 1 - (k + 1) / 15, a = Math.round(cx + f.xl * m), b = Math.round(cx + f.xr * m);
+      dg.fillStyle = k % 4 === 3 ? shade(col, -0.15) : col; if (b > a) dg.fillRect(a, 33 + k, b - a, 1);
+    }
+    dg.fillStyle = shade(col, 0.25); if (x1 > x0) dg.fillRect(x0, 11, 1, 22); // edge highlight
+    if (blur < 0.95 && f.c > 0.2) {
+      const bm = HEB[FACES[f.i].k];
+      dg.globalAlpha = 1 - blur;
+      dg.fillStyle = shade('#f7c948', -0.5 + 0.5 * f.c);
+      for (let c = 0; c < 5; c++) {
+        const u0 = 0.2 + c * 0.12, u1 = u0 + 0.12;
+        const a0 = Math.round(cx + r * Math.sin((f.psi - 45 + 90 * u0) * D2R));
+        const a1 = Math.round(cx + r * Math.sin((f.psi - 45 + 90 * u1) * D2R));
+        const w = Math.max(1, a1 - a0);
+        for (let row = 0; row < 7; row++) if (bm[row * 5 + c] === '#') dg.fillRect(a0, 15 + row * 2, w, 2);
+      }
+      dg.globalAlpha = 1;
+    }
+  }
+  if (blur > 0.05) { // motion streaks
+    dg.globalAlpha = blur * 0.8; dg.fillStyle = '#f7c948';
+    for (let y = 15; y < 29; y += 3) dg.fillRect(Math.round(cx + minX * 0.6), y, Math.round((maxX - minX) * 0.6), 1);
+    dg.fillStyle = '#ffffff'; dg.fillRect(Math.round(cx + maxX * 0.3), 12, 1, 20);
+    dg.globalAlpha = 1;
+  }
+}
+function drawDreidel(x, y, phi, tiltDeg, blur) {
+  renderDreidel(phi, blur);
+  // shadow
+  ctx.globalAlpha = 0.35; ctx.fillStyle = '#000';
+  ctx.fillRect(Math.round(x - 9), y, 18, 2); ctx.fillRect(Math.round(x - 6), y + 2, 12, 1); ctx.globalAlpha = 1;
+  const t = Math.tan(tiltDeg * Math.PI / 180);
+  for (let row = 0; row < DH; row++) {
+    const off = Math.round((PIV - row) * t);
+    ctx.drawImage(dc, 0, row, DW, 1, Math.round(x) - 20 + off, Math.round(y) - PIV + row, DW, 1);
+  }
+}
+
+// ---------- pot ----------
+function drawPot(pot, time) {
+  if (!pot) return;
+  const plain = pot.plain + pot.wPlain, sp = pot.specials.concat(pot.wSpecials);
+  const n = Math.min(plain, 40);
+  const bx = 212, by = 146;
+  let i = 0, row = 0;
+  while (i < n) {
+    const cnt = Math.max(1, 6 - row);
+    for (let k = 0; k < cnt && i < n; k++, i++) ctx.drawImage(coinSprite(GOLD), bx - cnt * 3 + k * 6 + (row % 2) * 1, by - row * 4);
+    row++;
+  }
+  sp.forEach((id, j) => {
+    const bob = Math.round(Math.sin(time * 3 + j) * 1);
+    ctx.drawImage(charmCoin(id), 182 + (j % 6) * 9 - (j >= 6 ? 4 : 0), 116 - Math.floor(j / 6) * 10 + bob);
+  });
+  drawTextSh('POT ' + (plain + sp.length), 212, by + 12, '#f7c948', 1, 'c');
+}
+
+// ---------- spin meter ----------
+function drawMeter(v, zonesB, held) {
+  const x0 = 20, w = 200, y = 165;
+  ctx.fillStyle = '#000000aa'; ctx.fillRect(12, 152, 216, 25);
+  for (let i = 0; i < 5; i++) {
+    const a = x0 + Math.round(zonesB[i] * w), b = x0 + Math.round(zonesB[i + 1] * w);
+    ctx.fillStyle = ZONES[i].col; ctx.fillRect(a, y, b - a, 8);
+    ctx.fillStyle = shade(ZONES[i].col, -0.35); ctx.fillRect(a, y + 6, b - a, 2); ctx.fillRect(b - 1, y, 1, 8);
+    const lab = (b - a) >= textW(ZONES[i].k) + 2 ? ZONES[i].k : ZONES[i].k.slice(0, Math.max(1, Math.floor((b - a + 1) / 4)));
+    drawText(lab, (a + b) / 2, 157, zoneAt(v, zonesB) === i ? '#ffffff' : shade(ZONES[i].col, -0.1), 1, 'c');
+  }
+  const nx = x0 + Math.round(v * w);
+  ctx.fillStyle = '#fff'; ctx.fillRect(nx - 1, y - 2, 2, 12);
+  ctx.fillStyle = held ? '#ffe066' : '#ffffff'; ctx.fillRect(nx - 2, y + 10, 4, 1); ctx.fillRect(nx - 1, y + 9, 2, 1);
+}
+
+// ---------- HUD ----------
+function drawHUD() {
+  ctx.fillStyle = '#000000b0'; ctx.fillRect(0, 0, W, 12);
+  ctx.drawImage(coinSprite(GOLD), 2, 1);
+  drawText('GELT ' + total(), 13, 4, '#f7c948');
+  drawText('BEST ' + S.best, W - 3, 4, '#ffffff', 1, 'r');
+  const yr = Math.floor((S.night - 1) / 8);
+  drawText('NIGHT ' + nightInCycle() + (yr ? ' Y' + (yr + 1) : ''), W / 2, 2, '#8fb8ff', 1, 'c');
+  drawText('SPIN ' + Math.min(S.spinIdx + 1, SPINS_PER_NIGHT) + '/' + SPINS_PER_NIGHT + ' ANTE ' + ante(), W / 2, 7, '#6a7ab0', 1, 'c');
+}
+function drawStats(sp) {
+  ctx.fillStyle = '#000000aa'; ctx.fillRect(12, 152, 216, 25);
+  const t = sp.done ? sp.T : sp.t;
+  const live = sp.done ? sp.wobMax : sp.wobNow;
+  drawText('TIME ' + t.toFixed(1) + 'S', 18, 157, '#f4f1de');
+  drawText('RPM ' + Math.round(sp.rpmNow), 84, 157, '#40d0c0');
+  drawText('WOB ' + Math.round(sp.done ? sp.wobMax : Math.max(sp.wobSeen, live)) + '°', 148, 157, '#ff9a3c');
+  drawText('FORCE ' + ZONES[sp.zone].k + ' ' + Math.round(sp.power * 100) + '%', 18, 167, ZONES[sp.zone].col);
+  if (sp.respin) drawText('RESPIN', 222, 167, '#ffffff', 1, 'r');
+}
+
+// ---------- banners, floats, particles ----------
+function wrap(s, max) {
+  const out = []; let line = '';
+  for (const w of String(s).split(' ')) { if ((line + ' ' + w).trim().length > max) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); }
+  if (line) out.push(line); return out;
+}
+function drawBanner(b) {
+  if (!b) return;
+  const k = Math.min(1, b.t * 6), h = Math.round(52 * k), y = 46 - h / 2;
+  ctx.fillStyle = '#000000d8'; ctx.fillRect(22, y, 196, h);
+  ctx.fillStyle = b.col; ctx.fillRect(22, y, 196, 1); ctx.fillRect(22, y + h - 1, 196, 1); ctx.fillRect(22, y, 1, h); ctx.fillRect(217, y, 1, h);
+  if (k < 1) return;
+  let tx = 120;
+  if (b.face != null) {
+    const list = Array.isArray(b.face) ? b.face : [b.face];
+    list.forEach((f, i) => bits(ctx, HEB[FACES[f].k], 5, 30 + i * 13, 32 + (list.length > 1 ? 4 : 0), FACES[f].col, list.length > 1 ? 2 : 3));
+    tx = 132;
+  }
+  drawTextSh(b.title, tx + 4, 26, b.col, 2, 'c');
+  wrap(b.sub, b.face != null ? 36 : 44).slice(0, 4).forEach((l, i) => drawText(l, tx + 4, 42 + i * 7, '#f4f1de', 1, 'c'));
+}
+function drawFloats(dt) {
+  for (let i = S.floats.length - 1; i >= 0; i--) {
+    const f = S.floats[i]; f.t += dt; f.y -= 12 * dt;
+    if (f.t > 1.6) { S.floats.splice(i, 1); continue; }
+    drawTextSh(f.s, f.x, Math.round(f.y), f.col, 1, 'c');
+  }
+}
+function drawParts(dt) {
+  for (let i = S.parts.length - 1; i >= 0; i--) {
+    const p = S.parts[i]; p.t += dt;
+    if (p.kind === 'coin') {
+      const k = clamp(p.t / p.dur, 0, 1), e = k * k * (3 - 2 * k);
+      const x = lerp(p.x, p.tx, e), y = lerp(p.y, p.ty, e) - Math.sin(k * Math.PI) * 30;
+      if (p.t >= 0) ctx.drawImage(p.spr, Math.round(x), Math.round(y));
+      if (k >= 1) { S.parts.splice(i, 1); if (!p.silent) SFX.coin(); }
+    } else {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt;
+      if (p.t > p.life) { S.parts.splice(i, 1); continue; }
+      ctx.fillStyle = p.col; ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+    }
+  }
+}
+function sparkle(x, y, n, cols) {
+  for (let i = 0; i < n; i++) S.parts.push({ kind: 'sp', x, y, vx: rr(-50, 50), vy: rr(-80, -10), t: 0, life: rr(0.4, 1), col: cols[i % cols.length] });
+}
+// ================= PART 4: GAME LOGIC =================
+const START_GELT = 12, SPINS_PER_NIGHT = 3;
+const HUD_COIN = { x: 2, y: 1 }, POT_XY = { x: 208, y: 138 };
+const ALL_TIME_KEY = 'svivon_best', LOG_KEY = 'svivon_log';
+let S;
+
+function freshState() {
+  return {
+    phase: 'title', plain: START_GELT, charms: {}, best: START_GELT,
+    night: 1, spinIdx: 0, spinsTotal: 0, wager: 1, pot: null,
+    meter: { v: 0, dir: 1, held: false }, sp: null, idlePhi: 0,
+    shamashUsed: 0, banner: null, floats: [], parts: [], offers: null,
+    stats: { gimmel: 0, hay: 0, nun: 0, shin: 0, straddle: 0, longest: 0, maxWob: 0, maxRpm: 0, charmsWon: 0 },
+    lastInfo: ''
+  };
+}
+S = freshState();
+
+// ---------- helpers ----------
+const cnt = id => S.charms[id] || 0;
+// multiplier charms stop stacking past 5 copies (keeps spin physics and the economy bounded)
+const stk = id => Math.min(5, cnt(id));
+// add a special coin; copies beyond its hold limit become plain gelt
+function addCharm(id) { if (CHARMS[id].max && cnt(id) >= CHARMS[id].max) S.plain++; else S.charms[id] = cnt(id) + 1; }
+const flat = id => Math.min(3, cnt(id)); // flat-payout charms stack to 3
+const GELT_CAP = 99999;
+const charmTotal = () => Object.values(S.charms).reduce((a, b) => a + b, 0);
+const total = () => S.plain + charmTotal();
+const nightInCycle = () => ((S.night - 1) % 8) + 1;
+// ante grows ~35% per night: 1,1,2,2,3,4,6,8 | 11,15,20,27,36,49,66,89 ... forces escalating risk
+const ante = () => Math.max(1, Math.round(Math.pow(1.35, S.night - 1)));
+function updateBest() { S.plain = Math.min(S.plain, GELT_CAP); S.best = Math.max(S.best, total()); }
+function addFloat(s, col, x = 40, y = 16) { S.floats.push({ s, col, x, y, t: 0 }); }
+function banner(title, sub, col, face) { S.banner = { title, sub, col, face, t: 0 }; }
+
+const TIMERS = [];
+function later(sec, fn) { TIMERS.push({ t: sec, fn }); }
+function tickTimers(dt) { for (let i = TIMERS.length - 1; i >= 0; i--) if ((TIMERS[i].t -= dt) <= 0) { const f = TIMERS[i].fn; TIMERS.splice(i, 1); f(); } }
+
+function flyCoins(n, spr, from, to, silent) {
+  for (let i = 0; i < Math.min(n, 14); i++)
+    S.parts.push({ kind: 'coin', spr: spr || coinSprite(GOLD), x: from.x + rr(-6, 6), y: from.y + rr(-4, 4), tx: to.x, ty: to.y, t: -i * 0.06, dur: 0.55, silent: silent || i % 2 });
+}
+
+// ---------- meter zones (Sweet Spot widens STEADY) ----------
+const ZONE_BASE = [0.20, 0.22, 0.16, 0.24, 0.18];
+function zoneBounds() {
+  const st = Math.min(0.6, ZONE_BASE[2] * Math.pow(1.35, stk('sweet')));
+  const scale = (1 - st) / (1 - ZONE_BASE[2]);
+  const w = ZONE_BASE.map((x, i) => i === 2 ? st : x * scale);
+  const b = [0]; w.forEach(x => b.push(b[b.length - 1] + x)); b[5] = 1;
+  return b;
+}
+function zoneAt(v, b) { for (let i = 0; i < 5; i++) if (v <= b[i + 1]) return i; return 4; }
+const meterSpeed = () => 0.95 * Math.pow(0.85, stk('patience')); // full sweeps per second
+
+// ---------- landing classification ----------
+// half-width (deg) of each straddle zone: ~7% of landings on a steady spin, ~18% on a wild one
+function edgeHalf(wob) { return Math.max(1, (2.5 + wob * 0.18) * Math.pow(0.75, stk('sharp'))); }
+function classify(phi, wob) {
+  const a = ((phi % 360) + 360) % 360, g = 5 * Math.min(3, cnt('gimmelw'));
+  // boundaries between consecutive faces: [N|G, G|H, H|S, S|N]
+  const B = [45 - g, 135 + g, 225, 315];
+  let face;
+  if (a >= B[0] && a < B[1]) face = 1; else if (a >= B[1] && a < B[2]) face = 2;
+  else if (a >= B[2] && a < B[3]) face = 3; else face = 0;
+  const e = edgeHalf(wob);
+  for (let i = 0; i < 4; i++) {
+    let d = Math.abs(a - B[i]); d = Math.min(d, 360 - d);
+    if (d < e) return { edge: [i, (i + 1) % 4], face: null, at: B[i], e };
+  }
+  return { edge: null, face, e };
+}
+const better = (a, b) => FACE_RANK[a] >= FACE_RANK[b] ? a : b;
+const worse = (a, b) => FACE_RANK[a] <= FACE_RANK[b] ? a : b;
+
+// ---------- game flow ----------
+function startGame() {
+  TIMERS.length = 0; S = freshState(); S.phase = 'wager'; S.wager = ante();
+  banner('NIGHT 1', 'LIGHT THE FIRST CANDLE. WAGER GELT, THEN HOLD SPIN.', '#f7c948');
+  later(2.2, () => S.banner = null); SFX.draft(); ui();
+}
+function setWager(n) { S.wager = clamp(n, Math.min(ante(), total()), total()); SFX.click(); ui(); }
+
+function placeWager() {
+  if (S.phase !== 'wager') return;
+  const w = clamp(S.wager, 1, total());
+  const pot = { plain: 0, specials: [], wPlain: 0, wSpecials: [] };
+  let need = w;
+  const takeP = Math.min(S.plain, need); S.plain -= takeP; pot.wPlain = takeP; need -= takeP;
+  while (need > 0) { // spend specials, cheapest rarity first
+    const id = Object.keys(S.charms).filter(k => S.charms[k] > 0).sort((a, b) => CHARMS[a].r - CHARMS[b].r)[0];
+    if (!id) break; S.charms[id]--; if (!S.charms[id]) delete S.charms[id]; pot.wSpecials.push(id); need--;
+  }
+  // house pot: scales (slightly super-linearly) with the wager
+  // pot is linear in the wager; the house grows stingier each night (floor 25%) so strong builds can't snowball forever
+  const stingy = Math.max(0.25, Math.pow(0.95, S.night - 1));
+  pot.plain = Math.max(1, Math.round(w * rr(0.35, 0.75) * stingy) + ri(0, 1));
+  let p = Math.min(0.25, 0.02 + 0.006 * w) * Math.pow(1.6, stk('lucky'));
+  p = Math.min(0.5, p);
+  for (let i = 0; i < w && pot.specials.length < 6; i++) if (rnd() < p) pot.specials.push(randCharm());
+  S.pot = pot;
+  flyCoins(w, null, HUD_COIN, POT_XY);
+  later(0.35, () => { flyCoins(pot.plain, null, { x: 250, y: 120 }, POT_XY, true); if (pot.specials.length) { SFX.draft(); sparkle(205, 118, 20, ['#ffe066', '#ffffff', '#ff9a3c']); } });
+  S.lastInfo = `Pot: ${pot.plain} gelt` + (pot.specials.length ? ` + ${pot.specials.length} special: ` + pot.specials.map(i => CHARMS[i].n).join(', ') : '') + '.';
+  S.phase = 'charge'; S.meter = { v: 0, dir: 1, held: false }; ui();
+}
+
+function beginHold() {
+  if (S.phase !== 'charge' || S.meter.held) return;
+  ac(); S.meter.held = true; S.banner = null; humStart();
+  // update the button in place: rebuilding it mid-press would orphan the touch on iOS
+  const b = document.getElementById('spin');
+  if (b && b.classList) { b.classList.add('held'); b.textContent = 'Release!'; } else ui();
+}
+function updateMeter(dt) {
+  const m = S.meter; if (!m.held) return;
+  m.v += m.dir * meterSpeed() * dt;
+  if (m.v >= 1) { m.v = 2 - m.v; m.dir = -1; SFX.click(); }
+  if (m.v <= 0) { m.v = -m.v; m.dir = 1; SFX.click(); }
+  humSet(m.v);
+}
+function endHold() {
+  if (!S.meter.held) return;
+  S.meter.held = false; humStop(); launchSpin();
+}
+
+function launchSpin(respin) {
+  const b = zoneBounds(), v = S.meter.v, z = zoneAt(v, b), Z = ZONES[z];
+  const lt = clamp((v - b[z]) / Math.max(1e-6, b[z + 1] - b[z]), 0, 1);
+  const power = lerp(Z.p[0], Z.p[1], lt), wobBase = lerp(Z.w[0], Z.w[1], lt);
+  const rpm0 = (300 + 900 * power) * Math.pow(1.2, stk('whirl')) * rr(0.95, 1.05);
+  const wildCut = 1 - Math.max(0, power - 1) * 2;
+  const T = (1.5 + 5.5 * Math.min(power, 1)) * wildCut * Math.pow(1.2, stk('oil')) * rr(0.88, 1.12);
+  const wobMax = (4 + 30 * wobBase) * Math.pow(0.85, stk('steady')) * rr(0.85, 1.15);
+  S.sp = { zone: z, power, rpm0, rpmNow: rpm0, T, t: 0, wobMax, wobNow: 0, wobSeen: 0, phi: rr(0, 360), tilt: 0,
+           prec: rr(0, 6.28), x: 110, done: false, land: 0, res: null, respin: !!respin };
+  S.phase = 'spin'; SFX.thunk(); ui();
+}
+
+function updateSpin(dt) {
+  const sp = S.sp; if (!sp) return;
+  if (!sp.done) {
+    sp.t = Math.min(sp.T, sp.t + dt);
+    const k = sp.t / sp.T, om = sp.rpm0 * 6 * Math.pow(1 - k, 0.7) + 40 * (1 - k);
+    sp.rpmNow = om / 6;
+    const prev = Math.floor(sp.phi / 90);
+    sp.phi += Math.min(om * dt, 37);
+    if (om < 900 && Math.floor(sp.phi / 90) !== prev) SFX.tick();
+    sp.wobNow = sp.wobMax * (0.4 * (1 - k) * (1 - k) + Math.pow(k, 3));
+    sp.wobSeen = Math.max(sp.wobSeen, sp.wobNow);
+    sp.prec += (5 + 9 * k) * dt;
+    sp.tilt = sp.wobNow * Math.sin(sp.prec) * 0.8;
+    sp.x = 110 + Math.sin(sp.t * 1.3) * sp.wobNow * 0.5;
+    if (sp.t >= sp.T) {
+      sp.done = true; sp.wobMax = Math.max(sp.wobMax, sp.wobSeen);
+      sp.res = classify(sp.phi, sp.wobMax);
+      const tgt = sp.res.edge ? sp.res.at : sp.res.face * 90;
+      let d = ((tgt - sp.phi) % 360 + 540) % 360 - 180;
+      sp.phi0 = sp.phi; sp.phi1 = sp.phi + d; sp.tilt0 = sp.tilt; sp.tilt1 = (sp.tilt >= 0 ? 1 : -1) * (sp.res.edge ? 18 : 30);
+      sp.rpmNow = 0; SFX.thunk();
+    }
+  } else if (sp.land < 1) {
+    sp.land = Math.min(1, sp.land + dt / 0.6);
+    const e = 1 - Math.pow(1 - sp.land, 3);
+    sp.phi = lerp(sp.phi0, sp.phi1, e); sp.tilt = lerp(sp.tilt0, sp.tilt1, e);
+    if (sp.land >= 1) resolveSpin();
+  }
+}
+
+function resolveSpin() {
+  const sp = S.sp, pot = S.pot, res = sp.res, st = S.stats;
+  st.longest = Math.max(st.longest, sp.T); st.maxWob = Math.max(st.maxWob, sp.wobMax); st.maxRpm = Math.max(st.maxRpm, sp.rpm0);
+  let face, bannerFace, title, notes = [];
+  if (res.edge) {
+    const [a, b] = res.edge; st.straddle++;
+    face = cnt('miracle') ? better(a, b) : worse(a, b);
+    bannerFace = [a, b];
+    title = 'STRADDLE!';
+    notes.push(`LANDED ON THE EDGE ${FACES[a].k}/${FACES[b].k}. ` + (cnt('miracle') ? 'MIRACLE OIL: ' : 'COUNTS AS ') + FACES[face].k + '.');
+  } else { face = res.face; bannerFace = face; title = FACES[face].k + '!'; }
+
+  // Shamash: relight (re-spin) a SHIN or an unlucky straddle
+  if ((face === 3 || (res.edge && !cnt('miracle'))) && S.shamashUsed < Math.min(1, cnt('shamash'))) {
+    S.shamashUsed++;
+    banner('SHAMASH!', 'THE HELPER CANDLE RELIGHTS YOUR SPIN. HOLD SPIN AGAIN.', '#ffffff', bannerFace);
+    sparkle(120, 40, 30, ['#ffffff', '#ffe066']);
+    SFX.draft(); S.phase = 'charge'; S.meter = { v: 0, dir: 1, held: false }; S.sp = null; ui(); return;
+  }
+  if (face === 3 && cnt('shield')) {
+    S.charms.shield--; if (!S.charms.shield) delete S.charms.shield;
+    face = 0; notes.push('SHIN SHIELD BREAKS - COUNTS AS NUN.');
+  }
+
+  const w = pot.wPlain + pot.wSpecials.length;
+  let gainP = 0, gainC = [], lost = 0;
+  const returnWager = () => { gainP += pot.wPlain; gainC.push(...pot.wSpecials); };
+  if (face === 1) { st.gimmel++; returnWager(); gainP += pot.plain; gainC.push(...pot.specials); SFX.win(); }
+  else if (face === 2) {
+    st.hay++; returnWager();
+    const fr = Math.min(0.9, 0.5 + 0.1 * cnt('hayw'));
+    gainP += Math.ceil(pot.plain * fr); gainC.push(...pot.specials.slice(0, Math.round(pot.specials.length * fr)));
+    if (fr > 0.5) notes.push(`GOLDEN HAY: ${Math.round(fr * 100)}% OF POT.`);
+    SFX.hay();
+  } else if (face === 0) { st.nun++; returnWager(); SFX.nun(); }
+  else { // SHIN: wager is lost, and you put one more in
+    st.shin++; lost = w;
+    // 'put in': pay max(ante, 25% of wager) on top of the lost wager (plain first, then cheapest specials)
+    for (let k = Math.max(ante(), Math.ceil(w * 0.25)); k > 0 && total() > 0; k--) {
+      if (S.plain > 0) S.plain--;
+      else { const id = Object.keys(S.charms).sort((a, b) => CHARMS[a].r - CHARMS[b].r)[0]; S.charms[id]--; if (!S.charms[id]) delete S.charms[id]; }
+      lost++;
+    }
+    SFX.lose();
+  }
+  // spin-attribute bonuses (only when not SHIN)
+  if (face !== 3) {
+    if (face === 0 && cnt('nes')) { gainP += 2 * flat('nes'); notes.push(`NES GADOL +${2 * flat('nes')}`); }
+    if (cnt('whirl') && sp.rpm0 >= 1100) { gainP += flat('whirl'); notes.push(`WHIRLWIND +${flat('whirl')}`); }
+    if (cnt('eight') && sp.T > 5) { const e = Math.floor(sp.T - 5) * flat('eight'); if (e) { gainP += e; notes.push(`EIGHT DAYS +${e}`); } }
+    if (cnt('rider') && sp.wobMax >= 22) { gainP += flat('rider'); notes.push(`WOBBLE RIDER +${flat('rider')}`); }
+  }
+  S.plain += gainP;
+  gainC.forEach(addCharm);
+  st.charmsWon += gainC.length - pot.wSpecials.length * (face === 3 ? 0 : 1);
+  const net = gainP + gainC.length - w - (face === 3 ? lost - w : 0);
+  if (gainP + gainC.length) {
+    flyCoins(gainP, null, POT_XY, HUD_COIN);
+    gainC.forEach((id, i) => later(0.1 * i, () => flyCoins(1, charmCoin(id), { x: 205, y: 118 }, HUD_COIN)));
+  }
+  if (face === 1) sparkle(sp.x, 110, 40, ['#f7c948', '#ffffff', '#8fb8ff']);
+  const netTxt = face === 3 ? `-${lost}` : (net >= 0 ? '+' + net : String(net));
+  addFloat(netTxt + ' GELT', face === 3 ? '#e0483e' : '#f7c948');
+  banner(title, FACES[face].txt + (notes.length ? ' ' + notes.join(' ') : ''), FACES[face].col, bannerFace);
+  S.lastInfo = `Spin: ${sp.T.toFixed(2)}s · ${Math.round(sp.rpm0)} RPM · max wobble ${Math.round(sp.wobMax)}° · ${ZONES[sp.zone].k} force · net ${netTxt}` +
+    (gainC.length ? ` · won ${gainC.map(i => CHARMS[i].n).join(', ')}` : '');
+  S.pot = null; S.spinsTotal++; updateBest();
+  S.phase = 'result'; ui();
+}
+
+function nextRound() {
+  if (S.phase !== 'result') return;
+  S.banner = null; S.sp = null; S.spinIdx++;
+  if (total() <= 0) return gameOver();
+  if (S.spinIdx >= SPINS_PER_NIGHT) return endNight();
+  S.phase = 'wager'; S.wager = clamp(S.wager, Math.min(ante(), total()), total()); ui();
+}
+
+function endNight() {
+  const c = flat('candle') * 2;
+  if (c) { S.plain += c; flyCoins(c, null, { x: 120, y: 50 }, HUD_COIN); addFloat(`CANDLE +${c}`, '#ff9a3c'); updateBest(); }
+  const ex = []; S.offers = [];
+  for (let i = 0; i < 3; i++) { const id = randCharm(ex); ex.push(id); S.offers.push(id); }
+  banner(nightInCycle() === 8 ? 'CHAG SAMEACH!' : `NIGHT ${nightInCycle()} DONE`,
+    nightInCycle() === 8 ? 'ALL EIGHT CANDLES BURN BRIGHT. A NEW YEAR BEGINS - ANTE RISES.' : 'A GIFT OF GELT! CHOOSE ONE SPECIAL COIN.', '#f7c948');
+  SFX.draft(); S.phase = 'draft'; ui();
+}
+function pickOffer(id) {
+  if (S.phase !== 'draft') return;
+  if (id) { addCharm(id); flyCoins(1, charmCoin(id), { x: 120, y: 60 }, HUD_COIN); }
+  else { S.plain += 3; flyCoins(3, null, { x: 120, y: 60 }, HUD_COIN); }
+  updateBest();
+  S.night++; S.spinIdx = 0; S.shamashUsed = 0; S.offers = null;
+  banner(`NIGHT ${nightInCycle()}`, `${nightInCycle()} CANDLE${nightInCycle() > 1 ? 'S' : ''} LIT. ANTE IS NOW ${ante()}.`, '#8fb8ff');
+  later(2, () => { if (S.phase === 'wager') S.banner = null; });
+  S.phase = 'wager'; S.wager = clamp(Math.max(S.wager, ante()), Math.min(ante(), total()), total()); ui();
+}
+
+function loadLog() { try { return JSON.parse(store.get(LOG_KEY)) || []; } catch (e) { return []; } }
+function gameOver() {
+  const log = loadLog();
+  const entry = { d: new Date().toISOString().slice(0, 16).replace('T', ' '), best: S.best, night: S.night, spins: S.spinsTotal };
+  log.push(entry);
+  store.set(LOG_KEY, JSON.stringify(log.slice(-50)));
+  const prev = +store.get(ALL_TIME_KEY) || 0;
+  S.newRecord = S.best > prev; if (S.newRecord) store.set(ALL_TIME_KEY, S.best);
+  S.lastEntry = entry; S.phase = 'over'; S.banner = null; SFX.over(); ui();
+}
+// ================= PART 5: UI, INPUT, LOOP =================
+const $ = id => document.getElementById(id);
+const elControls = $('controls'), elCharms = $('charms'), elInfo = $('info');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function btn(label, fn, cls = '', id) {
+  const b = document.createElement('button'); b.innerHTML = label; if (cls) b.className = cls; if (id) b.id = id;
+  if (fn) b.addEventListener('click', e => { ac(); fn(e); });
+  elControls.appendChild(b); return b;
+}
+function logTable() {
+  const log = loadLog().slice().reverse().slice(0, 8);
+  if (!log.length) return '';
+  return '<table><tr><th>DATE</th><th>BEST GELT</th><th>NIGHT</th><th>SPINS</th></tr>' +
+    log.map(e => `<tr><td>${esc(e.d)}</td><td>${e.best}</td><td>${e.night}</td><td>${e.spins}</td></tr>`).join('') + '</table>';
+}
+function addHTML(html, cls = 'txt') { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; d.style.flex = '1 1 100%'; elControls.appendChild(d); }
+
+function renderCharms() {
+  elCharms.innerHTML = '';
+  if (S.phase === 'title') return;
+  Object.keys(S.charms).sort((a, b) => CHARMS[a].r - CHARMS[b].r).forEach(id => {
+    const c = CHARMS[id], b = document.createElement('span');
+    b.className = 'chip'; b.style.background = c.c; b.textContent = `${c.g} ${c.n} x${S.charms[id]}`;
+    b.title = c.d; b.onclick = () => { elInfo.textContent = `${c.n}: ${c.d}`; };
+    elCharms.appendChild(b);
+  });
+}
+
+function ui() {
+  elControls.innerHTML = '';
+  renderCharms();
+  const P = S.phase;
+  if (P === 'title') {
+    btn('Light the Menorah — Start', startGame, '', 'start');
+    addHTML(`<b>HOW TO PLAY.</b> Each night you get ${SPINS_PER_NIGHT} spins. Before each spin, <b>wager gelt</b>; the house adds a random pot to match.
+      Bigger wagers make bigger pots, with better odds of <b>special gelt</b> in them.<br>
+      <b>Press and hold SPIN</b> to fill the force meter. If you keep holding, it bounces back and forth between the ends. <b>Release</b> to lock in the zone:
+      FEATHER and WILD spins wobble a lot. STEADY spins wobble the least. STRONG spins last longest.<br>
+      <b>נ Nun</b> nothing · <b>ג Gimmel</b> whole pot · <b>ה Hay</b> half the pot · <b>ש Shin</b> lose your wager and pay the ante or 25% of your wager, whichever is more.
+      The dreidel can also land on a <b>STRADDLE</b> edge between two faces, which counts as the worse face. More wobble makes this more likely.<br>
+      Your gelt is also your life, and special gelt counts too. When you run out, the festival ends. Your <b>highest gelt</b> is your score.`);
+    const best = +store.get(ALL_TIME_KEY) || 0;
+    if (best) addHTML(`<div style="text-align:center"><b>ALL-TIME BEST: ${best}</b></div>` + logTable());
+    elInfo.textContent = 'Press Space or tap Start';
+  } else if (P === 'wager') {
+    const mn = Math.min(ante(), total());
+    const row = document.createElement('div'); row.className = 'wager';
+    elControls.appendChild(row);
+    const mk = (l, f, c = 'alt sm') => { const b = document.createElement('button'); b.className = c; b.innerHTML = l; b.onclick = () => { ac(); f(); }; row.appendChild(b); return b; };
+    mk('MIN', () => setWager(mn)); mk('−', () => setWager(S.wager - 1)).disabled = S.wager <= mn;
+    const v = document.createElement('div'); v.className = 'val'; v.textContent = S.wager; row.appendChild(v);
+    mk('+', () => setWager(S.wager + 1)).disabled = S.wager >= total(); mk('ALL', () => setWager(total()));
+    btn(`Wager ${S.wager} gelt`, placeWager, '', 'spin');
+    const pct = Math.round(Math.min(0.5, Math.min(0.25, 0.02 + 0.006 * S.wager) * Math.pow(1.6, stk('lucky'))) * 100);
+    elInfo.textContent = `Minimum bet ${ante()} · each wagered coin has a ${pct}% chance of a special in the pot` + (S.wager > S.plain ? ' · ⚠ this wager spends special gelt' : '');
+  } else if (P === 'charge') {
+    const b = btn(S.meter.held ? 'Release!' : 'Hold to Spin', null, S.meter.held ? 'held' : '', 'spin');
+    bindHold(b);
+    elInfo.textContent = S.lastInfo;
+  } else if (P === 'spin') {
+    btn('Spinning…', null, '', 'spin').disabled = true;
+  } else if (P === 'result') {
+    btn(total() > 0 ? (S.spinIdx + 1 >= SPINS_PER_NIGHT ? 'End the Night' : 'Next Spin') : 'Out of Gelt…', nextRound, '', 'spin');
+    elInfo.textContent = S.lastInfo;
+  } else if (P === 'draft') {
+    S.offers.forEach(id => {
+      const c = CHARMS[id];
+      const b = btn(`<b style="color:${shade(c.c, -0.5)}">${c.g} ${esc(c.n)}${c.r === 3 ? ' ★' : c.r === 2 ? ' ◆' : ''}</b>${esc(c.d)}`, () => pickOffer(id), 'card');
+      b.style.background = shade(c.c, 0.55);
+    });
+    btn('Skip: take 3 plain gelt', () => pickOffer(null), 'alt');
+    elInfo.textContent = 'Special gelt also counts as life and can be wagered';
+  } else if (P === 'over') {
+    btn('Spin Again — New Game', startGame, '', 'start');
+    addHTML(`<div style="text-align:center"><b>${S.newRecord ? 'NEW ALL-TIME RECORD! ' : ''}HIGH SCORE THIS RUN: ${S.best} GELT</b> — reached night ${S.night}, ${S.spinsTotal} spins<br>
+      Gimmel ${S.stats.gimmel} · Hay ${S.stats.hay} · Nun ${S.stats.nun} · Shin ${S.stats.shin} · Straddle ${S.stats.straddle}<br>
+      Longest spin ${S.stats.longest.toFixed(2)}s · Max wobble ${Math.round(S.stats.maxWob)}° · Top RPM ${Math.round(S.stats.maxRpm)}</div>` + logTable());
+    elInfo.textContent = 'Score logged';
+  }
+  requestAnimationFrame(fit);
+}
+
+// ---------- hold-to-spin input ----------
+// Release is caught at the window, so it still lands if the finger slides off the button,
+// the button is re-rendered, or iOS retargets the touch.
+let holdPointer = null;
+function bindHold(b) {
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); holdPointer = e.pointerId;
+    try { b.setPointerCapture(e.pointerId); } catch (_) {}
+    beginHold();
+  });
+  // stop iOS from starting a scroll, the text loupe, or double-tap zoom on a long press
+  b.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+function releaseHold(e) {
+  if (holdPointer === null || e.pointerId !== holdPointer) return;
+  holdPointer = null;
+  if (S.meter.held) { e.preventDefault(); endHold(); }
+}
+addEventListener('pointerup', releaseHold, true);
+addEventListener('pointercancel', releaseHold, true);
+let spaceDown = false;
+addEventListener('keydown', e => {
+  if (e.repeat && e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') { if (e.code === 'Space') e.preventDefault(); return; }
+  const P = S.phase;
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (P === 'charge') { spaceDown = true; beginHold(); }
+    else if (P === 'wager') placeWager();
+    else if (P === 'result') nextRound();
+    else if (P === 'title' || P === 'over') startGame();
+  } else if (P === 'wager' && (e.code === 'ArrowLeft' || e.code === 'ArrowDown')) setWager(S.wager - 1);
+  else if (P === 'wager' && (e.code === 'ArrowRight' || e.code === 'ArrowUp')) setWager(S.wager + 1);
+  else if (P === 'draft' && /^Digit[123]$/.test(e.code)) pickOffer(S.offers[+e.code.slice(5) - 1]);
+});
+addEventListener('keyup', e => { if ((e.code === 'Space' || e.code === 'Enter') && spaceDown) { spaceDown = false; e.preventDefault(); endHold(); } });
+addEventListener('blur', () => { if (S.meter.held) endHold(); });
+cv.addEventListener('click', () => { if (S.phase === 'result') nextRound(); });
+$('mute').onclick = () => { AU.muted = !AU.muted; store.set('svivon_mute', AU.muted ? '1' : '0'); $('mute').textContent = AU.muted ? 'MUTE' : 'SND'; if (AU.muted) humStop(); };
+$('mute').textContent = AU.muted ? 'MUTE' : 'SND';
+
+// ---------- responsive sizing ----------
+const LANDSCAPE = window.matchMedia ? matchMedia('(orientation:landscape) and (max-height:520px)') : { matches: false };
+function fit() {
+  const app = $('app'), cs = getComputedStyle(app);
+  const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const vw = app.clientWidth - padX, vh = app.clientHeight - padY;
+  let maxW, maxH;
+  if (LANDSCAPE.matches) { maxW = vw - $('panel').offsetWidth - 22; maxH = vh - 18; }   // side by side
+  else { maxW = vw - 12; maxH = Math.max(vh - $('panel').offsetHeight - 20, vh * 0.5); } // stacked; long panels scroll instead of shrinking the game
+  let s = Math.max(1, Math.min(maxW / W, maxH / H));
+  if (s >= 2) s = Math.floor(s * 2) / 2; // keep near-integer for crisp pixels
+  cv.style.width = Math.floor(W * s) + 'px'; cv.style.height = Math.floor(H * s) + 'px';
+}
+addEventListener('resize', fit);
+addEventListener('orientationchange', () => setTimeout(fit, 250));
+if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+// block pinch-zoom (iOS ignores user-scalable=no) and double-tap zoom on the game
+document.addEventListener('gesturestart', e => e.preventDefault());
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastTouchEnd < 350 && e.target === cv) e.preventDefault(); lastTouchEnd = n; }, { passive: false });
+
+// ---------- frame ----------
+function drawTitle(time) {
+  drawScene(time, 0, 8);
+  ctx.fillStyle = '#000000a0'; ctx.fillRect(30, 96, 180, 40);
+  drawTextSh('SVIVON', 120, 100, '#f7c948', 4, 'c');
+  drawText('A DREIDEL ROGUELIKE OF THE FESTIVAL OF LIGHTS', 120, 124, '#8fb8ff', 1, 'c');
+  S.idlePhi += 240 * 0.016;
+  drawDreidel(120 + Math.sin(time) * 30, 172, S.idlePhi, Math.sin(time * 3) * 6, 0.6);
+  const best = +store.get(ALL_TIME_KEY) || 0;
+  if (best) drawTextSh('ALL-TIME BEST ' + best, 120, 4, '#ffffff', 1, 'c');
+}
+function drawOver(time) {
+  drawScene(time, 0, Math.max(1, nightInCycle()));
+  ctx.fillStyle = '#000000c8'; ctx.fillRect(20, 30, 200, 96);
+  ctx.fillStyle = '#e0483e'; ctx.fillRect(20, 30, 200, 1); ctx.fillRect(20, 125, 200, 1);
+  drawTextSh('OUT OF GELT', 120, 38, '#e0483e', 2, 'c');
+  drawText('THE CANDLES BURN LOW...', 120, 54, '#8fb8ff', 1, 'c');
+  drawTextSh('HIGH SCORE ' + S.best, 120, 66, '#f7c948', 2, 'c');
+  if (S.newRecord && Math.sin(time * 6) > 0) drawText('NEW RECORD!', 120, 82, '#ffffff', 1, 'c');
+  drawText('NIGHT ' + S.night + '  SPINS ' + S.spinsTotal, 120, 94, '#f4f1de', 1, 'c');
+  drawText('G' + S.stats.gimmel + ' H' + S.stats.hay + ' N' + S.stats.nun + ' S' + S.stats.shin + ' EDGE ' + S.stats.straddle, 120, 104, '#f4f1de', 1, 'c');
+  drawText('LONGEST ' + S.stats.longest.toFixed(1) + 'S  WOB ' + Math.round(S.stats.maxWob) + '°', 120, 114, '#f4f1de', 1, 'c');
+  drawDreidel(120, 150, 0, 34, 0);
+}
+
+let last = performance.now(), T = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
+  tickTimers(dt);
+  if (S.phase === 'title') drawTitle(T);
+  else if (S.phase === 'over') drawOver(T);
+  else {
+    updateMeter(dt); updateSpin(dt);
+    drawScene(T, dt, nightInCycle());
+    drawPot(S.pot, T);
+    if (S.sp) drawDreidel(S.sp.x, 146, S.sp.phi, S.sp.tilt, clamp((S.sp.rpmNow - 60) / 500, 0, 1));
+    else {
+      const m = S.meter, sh = m.held ? (rnd() - 0.5) * m.v * 2 : 0;
+      drawDreidel(110 + sh, 146, S.idlePhi, -4, 0);
+    }
+    if ((S.phase === 'spin' || S.phase === 'result') && S.sp) drawStats(S.sp);
+    else drawMeter(S.meter.v, zoneBounds(), S.meter.held);
+    drawHUD();
+  }
+  drawParts(dt); drawFloats(dt);
+  if (S.banner) { S.banner.t += dt; drawBanner(S.banner); }
+  requestAnimationFrame(frame);
+}
+ui(); fit(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
